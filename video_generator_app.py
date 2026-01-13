@@ -90,6 +90,11 @@ class VideoGeneratorApp:
         self.notebook.add(self.tv_frame, text="电视剧设置")
         self.create_tv_tab()
         
+        # 设置标签页
+        self.settings_frame = ttk.Frame(self.notebook)
+        self.notebook.add(self.settings_frame, text="设置")
+        self.create_settings_tab()
+        
         # 日志标签页
         self.log_frame = ttk.Frame(self.notebook)
         self.notebook.add(self.log_frame, text="日志")
@@ -1993,13 +1998,26 @@ class VideoGeneratorApp:
     def _get_tmdb_api_key(self):
         """
         获取TMDB API密钥
-        优先从环境变量获取，其次使用默认值
+        优先顺序：环境变量 > 配置文件 > 默认值
         """
         try:
             # 从环境变量获取API密钥
             api_key = os.environ.get('TMDB_API_KEY')
             if api_key:
                 return api_key
+            
+            # 从配置文件获取API密钥
+            config_path = os.path.join(os.getcwd(), "config.json")
+            if os.path.exists(config_path):
+                try:
+                    with open(config_path, 'r', encoding='utf-8') as f:
+                        config = json.load(f)
+                        api_key = config.get('tmdb_api_key')
+                        if api_key:
+                            return api_key
+                except Exception as e:
+                    self.log(f"读取配置文件失败: {e}")
+            
             # 使用默认API密钥
             return "c5a0e8979a49bede6ad6942c1a508a0a"
         except Exception as e:
@@ -2019,6 +2037,12 @@ class VideoGeneratorApp:
         Returns:
             API响应数据
         """
+        # 检查API密钥是否为空
+        if not self.tmdb_api_key:
+            error_msg = "TMDB API密钥为空，请在设置中配置API密钥"
+            self.log(error_msg)
+            raise Exception(error_msg)
+        
         # 检查缓存
         if cache_key:
             cache_file = os.path.join(self.cache_dir, f"{cache_key}.json")
@@ -2060,6 +2084,13 @@ class VideoGeneratorApp:
         except requests.exceptions.RequestException as e:
             error_msg = f"API请求失败: {e}"
             self.log(error_msg)
+            # 提供更友好的错误信息
+            if "401" in str(e):
+                error_msg = "API密钥无效，请检查并更新API密钥"
+            elif "403" in str(e):
+                error_msg = "API请求被拒绝，可能是API密钥限制或权限问题"
+            elif "timeout" in str(e):
+                error_msg = "API请求超时，请检查网络连接"
             raise Exception(error_msg)
         except Exception as e:
             error_msg = f"处理API响应失败: {e}"
@@ -2185,6 +2216,111 @@ class VideoGeneratorApp:
         
         data = self._tmdb_api_request(endpoint, cache_key=cache_key)
         return data
+    
+    def create_settings_tab(self):
+        """
+        创建设置标签页
+        """
+        # 创建设置框架
+        settings_frame = ttk.LabelFrame(self.settings_frame, text="TMDB API设置")
+        settings_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        # API密钥输入
+        ttk.Label(settings_frame, text="TMDB API密钥:").grid(row=0, column=0, padx=10, pady=10, sticky=tk.W)
+        
+        # 获取当前API密钥
+        current_api_key = self._get_tmdb_api_key()
+        self.api_key_var = tk.StringVar(value=current_api_key)
+        
+        api_key_entry = ttk.Entry(settings_frame, textvariable=self.api_key_var, width=50, show="*")
+        api_key_entry.grid(row=0, column=1, padx=10, pady=10, sticky=tk.W)
+        
+        # 显示密钥按钮
+        def toggle_api_key_visibility():
+            """
+            切换API密钥可见性
+            """
+            if api_key_entry.cget("show") == "*":
+                api_key_entry.config(show="")
+                show_button.config(text="隐藏")
+            else:
+                api_key_entry.config(show="*")
+                show_button.config(text="显示")
+        
+        show_button = ttk.Button(settings_frame, text="显示", command=toggle_api_key_visibility)
+        show_button.grid(row=0, column=2, padx=10, pady=10, sticky=tk.W)
+        
+        # 保存按钮
+        def save_api_key():
+            """
+            保存API密钥到配置文件
+            """
+            api_key = self.api_key_var.get().strip()
+            
+            if not api_key:
+                messagebox.showerror("错误", "API密钥不能为空")
+                return
+            
+            # 保存到配置文件
+            config_path = os.path.join(os.getcwd(), "config.json")
+            
+            try:
+                # 读取现有配置
+                config = {}
+                if os.path.exists(config_path):
+                    with open(config_path, 'r', encoding='utf-8') as f:
+                        config = json.load(f)
+                
+                # 更新API密钥
+                config['tmdb_api_key'] = api_key
+                
+                # 写入配置文件
+                with open(config_path, 'w', encoding='utf-8') as f:
+                    json.dump(config, f, ensure_ascii=False, indent=2)
+                
+                # 重新加载API密钥
+                self.tmdb_api_key = self._get_tmdb_api_key()
+                
+                self.log(f"API密钥保存成功")
+                messagebox.showinfo("成功", "API密钥保存成功")
+            except Exception as e:
+                error_msg = f"保存API密钥失败: {e}"
+                self.log(error_msg)
+                messagebox.showerror("错误", error_msg)
+        
+        ttk.Button(settings_frame, text="保存API密钥", command=save_api_key).grid(row=1, column=1, padx=10, pady=10, sticky=tk.W)
+        
+        # 重置为默认按钮
+        def reset_to_default():
+            """
+            重置为默认API密钥
+            """
+            default_api_key = "c5a0e8979a49bede6ad6942c1a508a0a"
+            self.api_key_var.set(default_api_key)
+            self.log("API密钥已重置为默认值")
+            messagebox.showinfo("提示", "API密钥已重置为默认值")
+        
+        ttk.Button(settings_frame, text="重置为默认", command=reset_to_default).grid(row=1, column=2, padx=10, pady=10, sticky=tk.W)
+        
+        # 说明文本
+        info_text = """
+        API密钥配置说明：
+        1. 优先从环境变量 TMDB_API_KEY 获取
+        2. 其次从 config.json 配置文件获取
+        3. 最后使用默认API密钥
+        
+        如何获取TMDB API密钥：
+        1. 访问 https://www.themoviedb.org/ 注册账号
+        2. 登录后进入个人设置 -> API
+        3. 申请API密钥（免费）
+        4. 将获取的API密钥粘贴到上方输入框
+        """
+        
+        info_frame = ttk.LabelFrame(self.settings_frame, text="配置说明")
+        info_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        info_label = ttk.Label(info_frame, text=info_text, justify=tk.LEFT, wraplength=800)
+        info_label.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
 
 if __name__ == "__main__":
     root = tk.Tk()
