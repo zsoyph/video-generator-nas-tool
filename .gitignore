@@ -1,0 +1,26 @@
+# Python虚拟环境
+.venv/
+venv/
+
+# PyInstaller构建文件
+build/
+dist/
+*.spec
+
+# TMDB缓存文件
+.tmdb_cache/
+
+# 日志文件
+*.log
+
+# 测试和临时文件
+test_*.py
+analyze_*.py
+verify_*.py
+fixed_*.py
+*.html
+*.csv
+!templates/*.csv
+
+# 其他临时文件
+basic_video.mp4
